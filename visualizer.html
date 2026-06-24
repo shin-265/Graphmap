@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>GraphMap — Dijkstra City Routing</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&display=swap');
+
+  :root{
+    --bg:#0b0f14;
+    --panel:#11161d;
+    --panel2:#161d26;
+    --border:#1c2530;
+    --border2:#26313f;
+    --text:#e8ecf1;
+    --text2:#8b96a5;
+    --text3:#4f5a68;
+    --amber:#ffb454;
+    --amber-dim:#7a5a2e;
+    --teal:#4fd1c5;
+    --teal-dim:#1f4b47;
+    --red:#ff6b6b;
+    --font-display:'Space Grotesk',sans-serif;
+    --font-body:'Inter',sans-serif;
+    --font-mono:'JetBrains Mono',monospace;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--font-body);
+    overflow:hidden;
+    height:100vh;
+  }
+
+  /* subtle road-texture backdrop */
+  body::before{
+    content:'';
+    position:fixed; inset:0;
+    background-image:
+      repeating-linear-gradient(0deg, transparent, transparent 38px, rgba(255,255,255,0.012) 38px, rgba(255,255,255,0.012) 39px),
+      repeating-linear-gradient(90deg, transparent, transparent 38px, rgba(255,255,255,0.012) 38px, rgba(255,255,255,0.012) 39px);
+    pointer-events:none;
+    z-index:0;
+  }
+
+  .shell{
+    display:grid;
+    grid-template-columns:340px 1fr;
+    height:100vh;
+    position:relative;
+    z-index:1;
+  }
+
+  /* ============ LEFT PANEL ============ */
+  .panel{
+    background:var(--panel);
+    border-right:1px solid var(--border);
+    overflow-y:auto;
+    display:flex;
+    flex-direction:column;
+  }
+  .panel::-webkit-scrollbar{width:5px;}
+  .panel::-webkit-scrollbar-thumb{background:var(--border2);border-radius:3px;}
+
+  .brand{
+    padding:22px 22px 18px;
+    border-bottom:1px solid var(--border);
+  }
+  .brand .mark{
+    display:flex;
+    align-items:center;
+    gap:8px;
+    margin-bottom:4px;
+  }
+  .brand .mark svg{flex-shrink:0;}
+  .brand h1{
+    font-family:var(--font-display);
+    font-size:19px;
+    font-weight:700;
+    letter-spacing:-0.01em;
+  }
+  .brand .sub{
+    font-family:var(--font-mono);
+    font-size:10px;
+    color:var(--text3);
+    text-transform:uppercase;
+    letter-spacing:1.5px;
+    margin-top:6px;
+  }
+
+  .section{
+    padding:18px 22px;
+    border-bottom:1px solid var(--border);
+  }
+  .section-label{
+    font-family:var(--font-mono);
+    font-size:10px;
+    text-transform:uppercase;
+    letter-spacing:2px;
+    color:var(--text3);
+    margin-bottom:12px;
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .section-label .step-num{
+    width:16px;height:16px;
+    border-radius:50%;
+    background:var(--border2);
+    color:var(--text2);
+    display:flex;align-items:center;justify-content:center;
+    font-size:9px;
+    flex-shrink:0;
+  }
+
+  label{
+    display:block;
+    font-size:11px;
+    color:var(--text2);
+    margin-bottom:5px;
+    margin-top:10px;
+  }
+  label:first-of-type{margin-top:0;}
+
+  input[type=text], input[type=number]{
+    width:100%;
+    background:var(--bg);
+    border:1px solid var(--border2);
+    border-radius:6px;
+    padding:9px 11px;
+    color:var(--text);
+    font-family:var(--font-body);
+    font-size:13px;
+    outline:none;
+    transition:border-color .15s;
+  }
+  input:focus{border-color:var(--amber);}
+  input::placeholder{color:var(--text3);}
+
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px;}
+
+  button{
+    font-family:var(--font-body);
+    font-size:12px;
+    font-weight:600;
+    border:none;
+    border-radius:6px;
+    padding:9px 14px;
+    cursor:pointer;
+    transition:all .15s;
+  }
+  .btn-primary{
+    background:var(--amber);
+    color:#241804;
+    width:100%;
+    margin-top:12px;
+  }
+  .btn-primary:hover{background:#ffc578;}
+  .btn-primary:active{transform:scale(0.98);}
+
+  .btn-ghost{
+    background:transparent;
+    border:1px solid var(--border2);
+    color:var(--text2);
+    width:100%;
+    margin-top:8px;
+  }
+  .btn-ghost:hover{border-color:var(--text2);color:var(--text);}
+
+  .btn-teal{
+    background:var(--teal);
+    color:#06211e;
+    width:100%;
+    margin-top:12px;
+  }
+  .btn-teal:hover{background:#6fe0d5;}
+  .btn-teal:disabled{background:var(--border2);color:var(--text3);cursor:not-allowed;}
+
+  .speed-wrap{
+    margin-top:14px;
+    background:var(--bg);
+    border:1px solid var(--border2);
+    border-radius:8px;
+    padding:11px 13px;
+  }
+  .speed-label{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    font-size:11px;
+    color:var(--text2);
+    margin-bottom:10px;
+  }
+  .speed-val{
+    font-family:var(--font-mono);
+    font-size:12px;
+    font-weight:600;
+    color:var(--amber);
+  }
+  .speed-track{
+    display:flex;
+    align-items:center;
+    gap:8px;
+  }
+  .speed-tick{
+    font-family:var(--font-mono);
+    font-size:9px;
+    color:var(--text3);
+    white-space:nowrap;
+  }
+  input[type=range]{
+    flex:1;
+    -webkit-appearance:none;
+    height:4px;
+    border-radius:2px;
+    background: linear-gradient(to right, var(--amber) 0%, var(--amber) 33%, var(--border2) 33%);
+    outline:none;
+    cursor:pointer;
+    border:none;
+    padding:0;
+  }
+  input[type=range]::-webkit-slider-thumb{
+    -webkit-appearance:none;
+    width:14px; height:14px;
+    border-radius:50%;
+    background:var(--amber);
+    border:2px solid var(--bg);
+    box-shadow:0 0 0 1px var(--amber);
+    cursor:pointer;
+    transition:transform .1s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover{ transform:scale(1.2); }
+  input[type=range]::-moz-range-thumb{
+    width:14px; height:14px;
+    border-radius:50%;
+    background:var(--amber);
+    border:2px solid var(--bg);
+    cursor:pointer;
+  }
+
+  .quick-actions{display:flex;gap:8px;margin-top:10px;}
+  .quick-actions button{flex:1;}
+
+  /* city chips */
+  .city-list{
+    display:flex;
+    flex-wrap:wrap;
+    gap:6px;
+    margin-top:10px;
+  }
+  .city-chip{
+    font-family:var(--font-mono);
+    font-size:10px;
+    padding:4px 9px;
+    background:var(--bg);
+    border:1px solid var(--border2);
+    border-radius:20px;
+    color:var(--text2);
+  }
+
+  /* result card */
+  .result-card{
+    display:none;
+    background:var(--bg);
+    border:1px solid var(--border2);
+    border-radius:8px;
+    padding:14px;
+    margin-top:14px;
+  }
+  .result-card.show{display:block;}
+  .result-card .r-label{
+    font-family:var(--font-mono);
+    font-size:9px;
+    text-transform:uppercase;
+    letter-spacing:1.5px;
+    color:var(--teal);
+    margin-bottom:8px;
+  }
+  .result-path{
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--text);
+    line-height:1.8;
+    word-break:break-word;
+  }
+  .result-path .arrow{color:var(--amber);margin:0 4px;}
+  .result-dist{
+    margin-top:10px;
+    padding-top:10px;
+    border-top:1px solid var(--border);
+    font-family:var(--font-mono);
+    font-size:20px;
+    color:var(--amber);
+    font-weight:600;
+  }
+  .result-dist span{font-size:11px;color:var(--text3);font-weight:400;margin-left:4px;}
+
+  .footer-note{
+    padding:16px 22px;
+    margin-top:auto;
+    font-family:var(--font-mono);
+    font-size:9.5px;
+    color:var(--text3);
+    line-height:1.6;
+    border-top:1px solid var(--border);
+  }
+  .footer-note b{color:var(--text2);}
+
+  /* ============ RIGHT CANVAS ============ */
+  .canvas-wrap{
+    position:relative;
+    overflow:hidden;
+    background:
+      radial-gradient(ellipse 800px 500px at 70% 20%, rgba(255,180,84,0.04), transparent),
+      radial-gradient(ellipse 600px 400px at 20% 80%, rgba(79,209,197,0.04), transparent);
+  }
+
+  .canvas-toolbar{
+    position:absolute;
+    top:18px; left:18px;
+    z-index:10;
+    display:flex;
+    gap:8px;
+    align-items:center;
+  }
+  .zoom-controls{
+    position:absolute;
+    top:18px; right:18px;
+    z-index:10;
+    display:flex;
+    flex-direction:column;
+    gap:6px;
+  }
+  .zoom-btn{
+    width:30px; height:30px;
+    background:var(--panel);
+    border:1px solid var(--border2);
+    border-radius:6px;
+    color:var(--text2);
+    font-size:15px;
+    line-height:1;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    transition:all .15s;
+  }
+  .zoom-btn:hover{border-color:var(--amber); color:var(--amber);}
+  .toolbar-badge{
+    font-family:var(--font-mono);
+    font-size:10px;
+    background:var(--panel);
+    border:1px solid var(--border2);
+    padding:6px 12px;
+    border-radius:20px;
+    color:var(--text2);
+    display:flex;
+    align-items:center;
+    gap:6px;
+  }
+  .toolbar-badge .dot{width:6px;height:6px;border-radius:50%;background:var(--teal);}
+
+  .canvas-status{
+    position:absolute;
+    bottom:18px; left:18px;
+    z-index:10;
+    font-family:var(--font-mono);
+    font-size:11px;
+    color:var(--text2);
+    background:var(--panel);
+    border:1px solid var(--border2);
+    padding:8px 14px;
+    border-radius:8px;
+    max-width:400px;
+    line-height:1.5;
+  }
+  .canvas-status .hl{color:var(--amber);}
+
+  #cityTooltip{
+    position:fixed;
+    z-index:100;
+    pointer-events:none;
+    background:var(--panel);
+    border:1px solid var(--amber);
+    border-radius:8px;
+    padding:7px 13px;
+    display:flex;
+    flex-direction:column;
+    gap:2px;
+    opacity:0;
+    transform:translateY(4px);
+    transition:opacity 0.12s ease, transform 0.12s ease;
+    box-shadow:0 4px 20px rgba(0,0,0,0.4), 0 0 0 1px rgba(255,180,84,0.1);
+  }
+  #cityTooltip.visible{
+    opacity:1;
+    transform:translateY(0);
+  }
+  #cityTooltip .tt-name{
+    font-family:var(--font-display);
+    font-size:13px;
+    font-weight:600;
+    color:var(--text);
+    white-space:nowrap;
+  }
+  #cityTooltip .tt-code{
+    font-family:var(--font-mono);
+    font-size:10px;
+    color:var(--amber);
+    letter-spacing:1px;
+  }
+  #cityTooltip .tt-dist{
+    font-family:var(--font-mono);
+    font-size:10px;
+    color:var(--teal);
+    margin-top:2px;
+    display:none;
+  }
+  #cityTooltip .tt-dist.show{ display:block; }
+
+  svg#graphSvg{
+    width:100%;
+    height:100%;
+    display:block;
+    cursor:grab;
+  }
+  svg#graphSvg:active{cursor:grabbing;}
+
+  .edge-line{
+    stroke:var(--border2);
+    stroke-width:2;
+    transition:stroke .3s, stroke-width .3s;
+  }
+  .edge-line.exploring{stroke:var(--teal-dim); stroke-width:2.5;}
+  .edge-line.finalized{stroke:var(--amber); stroke-width:3;}
+
+  .edge-label{
+    font-family:var(--font-mono);
+    font-size:10px;
+    fill:var(--text3);
+    pointer-events:none;
+    transition:fill .3s;
+  }
+  .edge-label.finalized{fill:var(--amber);}
+
+  .node-circle{
+    fill:var(--panel2);
+    stroke:var(--border2);
+    stroke-width:2;
+    cursor:grab;
+    transition:stroke .3s, fill .3s;
+  }
+  .node-circle.visited{stroke:var(--teal); fill:var(--teal-dim);}
+  .node-circle.current{stroke:var(--amber); fill:var(--amber-dim); stroke-width:3;}
+  .node-circle.source{stroke:var(--amber); fill:#3a2a0e;}
+  .node-circle.path{stroke:var(--amber); fill:var(--amber-dim);}
+
+  .node-label{
+    font-family:var(--font-display);
+    font-size:12px;
+    font-weight:600;
+    fill:var(--text);
+    pointer-events:none;
+    text-anchor:middle;
+  }
+  .node-dist{
+    font-family:var(--font-mono);
+    font-size:9.5px;
+    fill:var(--text2);
+    pointer-events:none;
+    text-anchor:middle;
+  }
+  .node-dist.finalized{fill:var(--amber);}
+
+  .pulse-dot{
+    fill:var(--amber);
+    filter:drop-shadow(0 0 4px var(--amber));
+  }
+
+  .empty-state{
+    position:absolute;
+    inset:0;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    flex-direction:column;
+    gap:10px;
+    pointer-events:none;
+  }
+  .empty-state.hidden{display:none;}
+  .empty-state svg{opacity:0.25;}
+  .empty-state p{
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--text3);
+    text-align:center;
+    max-width:280px;
+    line-height:1.6;
+  }
+
+  ::selection{background:var(--amber);color:#241804;}
+
+  /* responsive */
+  @media (max-width:760px){
+    .shell{grid-template-columns:1fr;grid-template-rows:auto 1fr;}
+    .panel{height:auto; max-height:46vh; border-right:none; border-bottom:1px solid var(--border);}
+    .canvas-wrap{height:54vh;}
+  }
+</style>
+</head>
+<body>
+
+<div class="shell">
+  <!-- LEFT CONTROL PANEL -->
+  <div class="panel">
+    <div class="brand">
+      <div class="mark">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none">
+          <circle cx="12" cy="9" r="3" stroke="#ffb454" stroke-width="1.8"/>
+          <path d="M12 21C12 21 19 14.5 19 9C19 5.13 15.87 2 12 2C8.13 2 5 5.13 5 9C5 14.5 12 21 12 21Z" stroke="#ffb454" stroke-width="1.8"/>
+        </svg>
+        <h1>GraphMap</h1>
+      </div>
+      <div class="sub">Dijkstra City Routing Engine</div>
+    </div>
+
+    <div class="section">
+      <div class="section-label"><span class="step-num">1</span> Build the road network</div>
+      <label>City A</label>
+      <input type="text" id="cityA" placeholder="e.g. New York">
+      <label>City B</label>
+      <input type="text" id="cityB" placeholder="e.g. Boston">
+      <label>Distance (km)</label>
+      <input type="number" id="dist" placeholder="e.g. 215" min="0">
+      <button class="btn-primary" onclick="addRoad()">+ Add Road</button>
+      <div class="quick-actions">
+        <button class="btn-ghost" onclick="loadDemo()">🇮🇳 Load India (42 cities)</button>
+        <button class="btn-ghost" onclick="resetGraph()">Clear All</button>
+      </div>
+      <div class="quick-actions" style="margin-top:6px;">
+        <button class="btn-ghost" onclick="loadSmallDemo()" style="font-size:11px;">Load small US demo instead</button>
+      </div>
+      <div class="city-list" id="cityList"></div>
+    </div>
+
+    <div class="section">
+      <div class="section-label"><span class="step-num">2</span> Run shortest path query</div>
+      <label>From</label>
+      <input type="text" id="srcCity" placeholder="Source city">
+      <label>To <span style="color:var(--text3)">(leave blank for all cities)</span></label>
+      <input type="text" id="dstCity" placeholder="Destination city — optional">
+      <div class="speed-wrap">
+        <div class="speed-label">
+          <span>Animation Speed</span>
+          <span class="speed-val" id="speedVal">1.0×</span>
+        </div>
+        <div class="speed-track">
+          <span class="speed-tick">0.5×</span>
+          <input type="range" id="speedSlider" min="0.5" max="2" step="0.25"
+            value="1" oninput="setSpeed(this.value)">
+          <span class="speed-tick">2×</span>
+        </div>
+      </div>
+
+      <button class="btn-teal" id="runBtn" onclick="runDijkstra()">▶ Run Dijkstra's Algorithm</button>
+
+      <div class="result-card" id="resultCard">
+        <div class="r-label">Shortest Path Found</div>
+        <div class="result-path" id="resultPath"></div>
+        <div class="result-dist" id="resultDist"></div>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      <b>How it works:</b> Cities are stored in a HashMap (name → index) for O(1) lookup, backing a dynamic adjacency list. Dijkstra uses a min-priority-queue to relax edges in increasing distance order — the amber pulse shows the algorithm's actual exploration frontier, and predecessor pointers reconstruct the final path.
+    </div>
+  </div>
+
+  <!-- RIGHT CANVAS -->
+  <div class="canvas-wrap">
+    <div class="canvas-toolbar">
+      <div class="toolbar-badge"><span class="dot"></span> <span id="cityCount">0</span> cities</div>
+      <div class="toolbar-badge"><span class="dot" style="background:var(--amber)"></span> <span id="roadCount">0</span> roads</div>
+    </div>
+
+    <div class="zoom-controls">
+      <button class="zoom-btn" onclick="zoomBy(1.25)" title="Zoom in">+</button>
+      <button class="zoom-btn" onclick="zoomBy(0.8)" title="Zoom out">−</button>
+      <button class="zoom-btn" onclick="zoomReset()" title="Reset view">⤾</button>
+    </div>
+
+    <div class="canvas-status" id="canvasStatus">Add cities and roads on the left, or load the India highway network to get started.</div>
+
+    <div class="empty-state" id="emptyState">
+      <svg width="64" height="64" viewBox="0 0 24 24" fill="none">
+        <circle cx="6" cy="6" r="2.5" stroke="#4f5a68" stroke-width="1.5"/>
+        <circle cx="18" cy="6" r="2.5" stroke="#4f5a68" stroke-width="1.5"/>
+        <circle cx="12" cy="18" r="2.5" stroke="#4f5a68" stroke-width="1.5"/>
+        <path d="M8.2 7.2L15.8 7.2M7 8.3L11 16M17 8.3L13 16" stroke="#4f5a68" stroke-width="1.5" stroke-dasharray="3 3"/>
+      </svg>
+      <p>Your road network will appear here.<br>Try "Load India" to see Dijkstra in action across 42 cities.</p>
+    </div>
+
+    <svg id="graphSvg" viewBox="0 0 900 700">
+      <g id="zoomGroup"></g>
+    </svg>
+  </div>
+</div>
+
+<div id="cityTooltip">
+  <div class="tt-code" id="ttCode"></div>
+  <div class="tt-name" id="ttName"></div>
+  <div class="tt-dist" id="ttDist"></div>
+</div>
+
+<script>
+// ============================================================
+// GraphMap data model — mirrors the C++ backend's design:
+// HashMap city->index, dynamic adjacency list, Dijkstra w/ heap
+// ============================================================
+const graph = {
+  cityToIndex: new Map(),
+  indexToCity: [],
+  adj: [],          // adj[i] = [{to, weight, edgeId}]
+  positions: [],     // {x, y} per city index, force-laid-out
+  edges: []          // {a, b, weight, id}
+};
+
+let edgeIdCounter = 0;
+let animTimer = null;
+let animSpeed = 1.0; // multiplier: 0.5x (slow) to 2x (fast)
+
+// Base delay is 90ms at 1x; higher speed = shorter delay
+function getAnimDelay() { return Math.round(90 / animSpeed); }
+let useGeoLayout = false; // true after loading the India dataset
+
+// Zoom / pan state for the SVG canvas
+let currentZoom = 1;
+let panX = 0, panY = 0;
+let isPanning = false;
+let panStart = {x:0, y:0};
+
+// Node radius scales with city count — more cities, smaller nodes
+function computeNodeRadius() {
+  const n = graph.indexToCity.length;
+  if (n <= 10) return 22;
+  if (n <= 20) return 16;
+  if (n <= 35) return 11;
+  return 9;
+}
+let nodeRadius = 22;
+
+// remember last render state so zoom/pan re-renders preserve highlighting
+let lastNodeStates = {}, lastEdgeStates = {}, lastDistLabels = {};
+
+// ------------------------------------------------------------
+// India dataset: 42 major cities with real lat/lon coordinates,
+// connected by realistic national-highway-style road distances
+// (approximate driving distances in km between well-connected
+// city pairs, roughly following NH corridors).
+// ------------------------------------------------------------
+const INDIA_CITY_COORDS = {
+  "Delhi":            [28.70, 77.10],
+  "Gurugram":         [28.46, 77.03],
+  "Noida":            [28.54, 77.39],
+  "Jaipur":           [26.91, 75.79],
+  "Agra":             [27.18, 78.02],
+  "Lucknow":          [26.85, 80.95],
+  "Kanpur":           [26.45, 80.33],
+  "Varanasi":         [25.32, 82.97],
+  "Patna":            [25.59, 85.14],
+  "Chandigarh":       [30.73, 76.78],
+  "Amritsar":         [31.63, 74.87],
+  "Ludhiana":         [30.90, 75.86],
+  "Dehradun":         [30.32, 78.03],
+  "Shimla":           [31.10, 77.17],
+  "Srinagar":         [34.08, 74.80],
+  "Jammu":            [32.73, 74.87],
+  "Ahmedabad":        [23.03, 72.58],
+  "Surat":            [21.17, 72.83],
+  "Vadodara":         [22.31, 73.18],
+  "Mumbai":           [19.08, 72.88],
+  "Pune":             [18.52, 73.86],
+  "Nagpur":           [21.15, 79.09],
+  "Indore":           [22.72, 75.86],
+  "Bhopal":           [23.26, 77.41],
+  "Raipur":           [21.25, 81.63],
+  "Goa":              [15.50, 73.83],
+  "Bengaluru":        [12.97, 77.59],
+  "Mysuru":           [12.30, 76.64],
+  "Chennai":          [13.08, 80.27],
+  "Coimbatore":       [11.02, 76.97],
+  "Madurai":          [9.93, 78.12],
+  "Hyderabad":        [17.39, 78.49],
+  "Vijayawada":       [16.51, 80.65],
+  "Visakhapatnam":    [17.69, 83.22],
+  "Kochi":            [9.93, 76.27],
+  "Thiruvananthapuram":[8.52, 76.94],
+  "Kolkata":          [22.57, 88.36],
+  "Bhubaneswar":      [20.30, 85.82],
+  "Ranchi":           [23.34, 85.31],
+  "Guwahati":         [26.14, 91.74],
+  "Siliguri":         [26.73, 88.39],
+  "Jodhpur":          [26.24, 73.02],
+  "Udaipur":          [24.58, 73.71]
+};
+
+// Road segments [cityA, cityB, distanceKm] — follows real NH corridors
+const INDIA_ROADS = [
+  // North / NCR cluster
+  ["Delhi","Gurugram",30], ["Delhi","Noida",25], ["Delhi","Jaipur",280],
+  ["Delhi","Agra",233], ["Delhi","Chandigarh",250], ["Delhi","Dehradun",250],
+  ["Delhi","Lucknow",555], ["Delhi","Amritsar",450], ["Delhi","Jodhpur",605],
+  // Punjab / Himachal / J&K corridor
+  ["Chandigarh","Amritsar",230], ["Chandigarh","Ludhiana",100],
+  ["Chandigarh","Shimla",115], ["Amritsar","Ludhiana",140],
+  ["Ludhiana","Jammu",280], ["Jammu","Srinagar",270], ["Chandigarh","Dehradun",215],
+  // Uttarakhand / UP / Bihar corridor
+  ["Dehradun","Shimla",165], ["Agra","Jaipur",240], ["Agra","Lucknow",335],
+  ["Lucknow","Kanpur",90], ["Kanpur","Varanasi",330], ["Lucknow","Varanasi",290],
+  ["Varanasi","Patna",250], ["Patna","Ranchi",330], ["Lucknow","Patna",430],
+  // Rajasthan corridor
+  ["Jaipur","Jodhpur",340], ["Jodhpur","Udaipur",260], ["Jaipur","Udaipur",395],
+  ["Jaipur","Ahmedabad",660], ["Udaipur","Ahmedabad",260],
+  // West / Gujarat / Maharashtra corridor
+  ["Ahmedabad","Vadodara",110], ["Vadodara","Surat",150], ["Surat","Mumbai",285],
+  ["Ahmedabad","Surat",265], ["Mumbai","Pune",150], ["Pune","Goa",455],
+  ["Mumbai","Goa",590], ["Mumbai","Nagpur",825], ["Pune","Nagpur",710],
+  ["Ahmedabad","Indore",405], ["Indore","Bhopal",190], ["Bhopal","Nagpur",350],
+  ["Indore","Vadodara",335], ["Pune","Bengaluru",840], ["Pune","Hyderabad",560],
+  // Central India
+  ["Bhopal","Jaipur",590], ["Nagpur","Raipur",295], ["Raipur","Bhubaneswar",500],
+  ["Nagpur","Hyderabad",500],
+  // South India
+  ["Bengaluru","Chennai",345], ["Bengaluru","Mysuru",145], ["Bengaluru","Hyderabad",570],
+  ["Bengaluru","Coimbatore",365], ["Mysuru","Kochi",280], ["Coimbatore","Kochi",190],
+  ["Coimbatore","Madurai",210], ["Madurai","Chennai",460], ["Madurai","Thiruvananthapuram",250],
+  ["Kochi","Thiruvananthapuram",215], ["Chennai","Vijayawada",450],
+  ["Vijayawada","Hyderabad",275], ["Vijayawada","Visakhapatnam",350],
+  ["Hyderabad","Visakhapatnam",620],
+  // East India
+  ["Kolkata","Bhubaneswar",440], ["Kolkata","Ranchi",410], ["Kolkata","Patna",580],
+  ["Kolkata","Guwahati",1000], ["Kolkata","Siliguri",565], ["Siliguri","Guwahati",600],
+  ["Bhubaneswar","Visakhapatnam",440], ["Ranchi","Raipur",330],
+  // Long cross-country corridors (golden quadrilateral style)
+  ["Delhi","Kolkata",1470], ["Delhi","Mumbai",1420], ["Delhi","Chennai",2180],
+  ["Mumbai","Chennai",1340], ["Mumbai","Kolkata",1960], ["Chennai","Kolkata",1670],
+  ["Hyderabad","Mumbai",710], ["Hyderabad","Kolkata",1500], ["Hyderabad","Delhi",1580]
+];
+
+function getOrCreateIndex(city) {
+  city = city.trim();
+  if (graph.cityToIndex.has(city)) return graph.cityToIndex.get(city);
+  const idx = graph.indexToCity.length;
+  graph.cityToIndex.set(city, idx);
+  graph.indexToCity.push(city);
+  graph.adj.push([]);
+  // place new node randomly within canvas, layout will relax it
+  graph.positions.push({
+    x: 150 + Math.random() * 600,
+    y: 120 + Math.random() * 460
+  });
+  return idx;
+}
+
+function addRoadToGraph(cityA, cityB, distance) {
+  if (!cityA || !cityB || cityA === cityB || isNaN(distance) || distance < 0) return false;
+  const u = getOrCreateIndex(cityA);
+  const v = getOrCreateIndex(cityB);
+  // avoid duplicate edges
+  if (graph.adj[u].some(e => e.to === v)) return false;
+  const id = edgeIdCounter++;
+  graph.adj[u].push({to: v, weight: distance, id});
+  graph.adj[v].push({to: u, weight: distance, id});
+  graph.edges.push({a: u, b: v, weight: distance, id});
+  return true;
+}
+
+function resetGraph() {
+  graph.cityToIndex.clear();
+  graph.indexToCity = [];
+  graph.adj = [];
+  graph.positions = [];
+  graph.edges = [];
+  edgeIdCounter = 0;
+  useGeoLayout = false;
+  clearInterval(animTimer);
+  document.getElementById('resultCard').classList.remove('show');
+  updateStatus('Graph cleared. Add cities and roads to begin.');
+  render();
+}
+
+function loadDemo() {
+  resetGraph();
+  useGeoLayout = true;
+  INDIA_ROADS.forEach(([a,b,d]) => addRoadToGraph(a,b,d));
+  layoutGraph();
+  render();
+  updateStatus(`India highway network loaded — ${graph.indexToCity.length} cities, ${graph.edges.length} roads. Try: Delhi → Kochi.`);
+}
+
+function loadSmallDemo() {
+  resetGraph();
+  useGeoLayout = false;
+  const roads = [
+    ["New York","Boston",215],
+    ["New York","Philadelphia",95],
+    ["Philadelphia","Washington DC",140],
+    ["Boston","Albany",165],
+    ["Albany","Buffalo",290],
+    ["New York","Albany",155],
+    ["Washington DC","Richmond",110],
+    ["Philadelphia","Pittsburgh",305],
+    ["Pittsburgh","Buffalo",215]
+  ];
+  roads.forEach(([a,b,d]) => addRoadToGraph(a,b,d));
+  layoutGraph();
+  render();
+  updateStatus('Small US demo loaded — 7 cities, 9 roads. Try: New York → Buffalo.');
+}
+
+function addRoad() {
+  const a = document.getElementById('cityA').value.trim();
+  const b = document.getElementById('cityB').value.trim();
+  const d = parseFloat(document.getElementById('dist').value);
+  const ok = addRoadToGraph(a, b, d);
+  if (!ok) {
+    updateStatus('Could not add that road — check both city names and a valid distance are provided.', true);
+    return;
+  }
+  document.getElementById('cityA').value = '';
+  document.getElementById('cityB').value = '';
+  document.getElementById('dist').value = '';
+  layoutGraph();
+  render();
+  updateStatus(`Road added: ${a} ↔ ${b} (${d} mi)`);
+}
+
+function updateStatus(msg, isError) {
+  const el = document.getElementById('canvasStatus');
+  el.innerHTML = msg;
+  el.style.color = isError ? 'var(--red)' : 'var(--text2)';
+}
+
+// ---- geographic projection layout for the India dataset ----
+// Projects lat/lon to canvas coordinates (simple equirectangular
+// projection, good enough at India's scale) instead of running
+// force simulation, so the graph actually looks like a map.
+function layoutGeo() {
+  const W = 900, H = 700;
+  const PAD = 70;
+
+  const lats = [], lons = [];
+  graph.indexToCity.forEach(name => {
+    const c = INDIA_CITY_COORDS[name];
+    if (c) { lats.push(c[0]); lons.push(c[1]); }
+  });
+  if (lats.length === 0) return false;
+
+  const minLat = Math.min(...lats), maxLat = Math.max(...lats);
+  const minLon = Math.min(...lons), maxLon = Math.max(...lons);
+
+  graph.indexToCity.forEach((name, i) => {
+    const c = INDIA_CITY_COORDS[name];
+    if (!c) {
+      // unknown city added manually alongside the India set — place randomly
+      if (!graph.positions[i] || graph.positions[i].x === undefined) {
+        graph.positions[i] = { x: 150 + Math.random()*600, y: 120 + Math.random()*460 };
+      }
+      return;
+    }
+    const [lat, lon] = c;
+    const x = PAD + ((lon - minLon) / (maxLon - minLon || 1)) * (W - 2*PAD);
+    // invert y: higher latitude (north) should be near the top
+    const y = PAD + (1 - (lat - minLat) / (maxLat - minLat || 1)) * (H - 2*PAD);
+    graph.positions[i] = { x, y };
+  });
+  return true;
+}
+
+// ---- simple force-directed layout relaxation (no external libs) ----
+function layoutGraph() {
+  if (useGeoLayout) {
+    const ok = layoutGeo();
+    if (ok) return;
+  }
+  layoutForce();
+}
+
+function layoutForce() {
+  const n = graph.indexToCity.length;
+  if (n === 0) return;
+  const W = 900, H = 700;
+  const iterations = 220;
+
+  for (let it = 0; it < iterations; it++) {
+    const forces = graph.positions.map(() => ({x:0, y:0}));
+
+    // repulsion between all node pairs
+    for (let i = 0; i < n; i++) {
+      for (let j = i+1; j < n; j++) {
+        const dx = graph.positions[i].x - graph.positions[j].x;
+        const dy = graph.positions[i].y - graph.positions[j].y;
+        let dist = Math.sqrt(dx*dx + dy*dy) || 0.01;
+        const force = 5200 / (dist*dist);
+        const fx = (dx/dist) * force;
+        const fy = (dy/dist) * force;
+        forces[i].x += fx; forces[i].y += fy;
+        forces[j].x -= fx; forces[j].y -= fy;
+      }
+    }
+    // attraction along edges
+    graph.edges.forEach(e => {
+      const dx = graph.positions[e.a].x - graph.positions[e.b].x;
+      const dy = graph.positions[e.a].y - graph.positions[e.b].y;
+      const dist = Math.sqrt(dx*dx + dy*dy) || 0.01;
+      const force = (dist - 180) * 0.02;
+      const fx = (dx/dist) * force;
+      const fy = (dy/dist) * force;
+      forces[e.a].x -= fx; forces[e.a].y -= fy;
+      forces[e.b].x += fx; forces[e.b].y += fy;
+    });
+    // center pull
+    for (let i = 0; i < n; i++) {
+      forces[i].x += (W/2 - graph.positions[i].x) * 0.003;
+      forces[i].y += (H/2 - graph.positions[i].y) * 0.003;
+    }
+    // apply
+    for (let i = 0; i < n; i++) {
+      graph.positions[i].x += Math.max(-12, Math.min(12, forces[i].x));
+      graph.positions[i].y += Math.max(-12, Math.min(12, forces[i].y));
+      graph.positions[i].x = Math.max(60, Math.min(W-60, graph.positions[i].x));
+      graph.positions[i].y = Math.max(60, Math.min(H-60, graph.positions[i].y));
+    }
+  }
+}
+
+// ============================================================
+// RENDER
+// ============================================================
+function render(nodeStates = {}, edgeStates = {}, distLabels = {}) {
+  lastNodeStates = nodeStates; lastEdgeStates = edgeStates; lastDistLabels = distLabels;
+  const svg = document.getElementById('graphSvg');
+  const n = graph.indexToCity.length;
+  nodeRadius = computeNodeRadius();
+
+  document.getElementById('cityCount').textContent = n;
+  document.getElementById('roadCount').textContent = graph.edges.length;
+  document.getElementById('emptyState').classList.toggle('hidden', n > 0);
+  updateCityChips();
+
+  let html = '';
+  const zoomedIn = currentZoom > 1.6;
+
+  // edges (draw first, under nodes)
+  graph.edges.forEach(e => {
+    const p1 = graph.positions[e.a], p2 = graph.positions[e.b];
+    const state = edgeStates[e.id] || '';
+    const midX = (p1.x + p2.x) / 2;
+    const midY = (p1.y + p2.y) / 2;
+    html += `<line class="edge-line ${state}" x1="${p1.x}" y1="${p1.y}" x2="${p2.x}" y2="${p2.y}"/>`;
+    // edge distance labels: only show when zoomed in, or when this edge is part of the active path/exploration
+    if (zoomedIn || state) {
+      html += `<rect x="${midX-16}" y="${midY-8}" width="32" height="13" fill="var(--bg)" opacity="0.85" rx="3"/>`;
+      html += `<text class="edge-label ${state}" x="${midX}" y="${midY+2}" text-anchor="middle">${e.weight}</text>`;
+    }
+  });
+
+  // nodes
+  for (let i = 0; i < n; i++) {
+    const p = graph.positions[i];
+    const state = nodeStates[i] || '';
+    const r = nodeRadius;
+    html += `<circle class="node-circle ${state}" cx="${p.x}" cy="${p.y}" r="${r}" data-idx="${i}" data-name="${graph.indexToCity[i]}" data-code="${shortLabel(graph.indexToCity[i])}"></circle>`;
+    if (zoomedIn || r >= 14) {
+      html += `<text class="node-label" x="${p.x}" y="${p.y+4}">${shortLabel(graph.indexToCity[i])}</text>`;
+    }
+    const dlabel = distLabels[i];
+    if (dlabel !== undefined) {
+      html += `<rect x="${p.x-24}" y="${p.y+r+3}" width="48" height="15" fill="var(--panel)" stroke="var(--border2)" stroke-width="1" rx="7"/>`;
+      html += `<text class="node-dist ${state==='path'||state==='source'?'finalized':''}" x="${p.x}" y="${p.y+r+13.5}">${dlabel}</text>`;
+    }
+  }
+
+  document.getElementById('zoomGroup').innerHTML = html;
+  applyZoomTransform();
+}
+
+function applyZoomTransform() {
+  const g = document.getElementById('zoomGroup');
+  if (g) g.setAttribute('transform', `translate(${panX},${panY}) scale(${currentZoom})`);
+}
+
+function zoomBy(factor) {
+  currentZoom = Math.max(0.5, Math.min(5, currentZoom * factor));
+  applyZoomTransform();
+  render(lastNodeStates, lastEdgeStates, lastDistLabels);
+}
+
+function zoomReset() {
+  currentZoom = 1; panX = 0; panY = 0;
+  applyZoomTransform();
+  render(lastNodeStates, lastEdgeStates, lastDistLabels);
+}
+
+// (lastNodeStates/lastEdgeStates/lastDistLabels declared in state block above)
+
+function setupPanZoom() {
+  const svg = document.getElementById('graphSvg');
+  const tooltip = document.getElementById('cityTooltip');
+  const ttName = document.getElementById('ttName');
+  const ttCode = document.getElementById('ttCode');
+  const ttDist = document.getElementById('ttDist');
+
+  // delegated hover — fires on any .node-circle inside the svg
+  svg.addEventListener('mousemove', (e) => {
+    const circle = e.target.closest('.node-circle');
+    if (!circle) return;
+    const name  = circle.dataset.name;
+    const code  = circle.dataset.code;
+    const idx   = parseInt(circle.dataset.idx);
+
+    ttName.textContent = name;
+    ttCode.textContent = code;
+
+    // show distance if Dijkstra has run and this node has a label
+    const dl = lastDistLabels[idx];
+    if (dl !== undefined) {
+      ttDist.textContent = '📍 ' + dl + ' from source';
+      ttDist.classList.add('show');
+    } else {
+      ttDist.classList.remove('show');
+    }
+
+    // position tooltip near cursor but keep it on-screen
+    const pad = 14;
+    let x = e.clientX + pad;
+    let y = e.clientY + pad;
+    tooltip.style.left = x + 'px';
+    tooltip.style.top  = y + 'px';
+    tooltip.classList.add('visible');
+  });
+
+  svg.addEventListener('mouseleave', () => tooltip.classList.remove('visible'));
+  svg.addEventListener('mouseout', (e) => {
+    if (!e.target.closest('.node-circle')) tooltip.classList.remove('visible');
+  });
+
+  svg.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const factor = e.deltaY < 0 ? 1.1 : 0.9;
+    currentZoom = Math.max(0.5, Math.min(5, currentZoom * factor));
+    applyZoomTransform();
+  }, {passive:false});
+
+  svg.addEventListener('mousedown', (e) => {
+    isPanning = true;
+    panStart = {x: e.clientX - panX, y: e.clientY - panY};
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (!isPanning) return;
+    panX = e.clientX - panStart.x;
+    panY = e.clientY - panStart.y;
+    applyZoomTransform();
+  });
+  window.addEventListener('mouseup', () => { isPanning = false; });
+
+  // touch support
+  let touchStart = null;
+  svg.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) {
+      touchStart = {x: e.touches[0].clientX - panX, y: e.touches[0].clientY - panY};
+    }
+  }, {passive:true});
+  svg.addEventListener('touchmove', (e) => {
+    if (e.touches.length === 1 && touchStart) {
+      panX = e.touches[0].clientX - touchStart.x;
+      panY = e.touches[0].clientY - touchStart.y;
+      applyZoomTransform();
+    }
+  }, {passive:true});
+}
+
+// Curated short codes for clean node labels on the map (airport-style),
+// so long names like "Thiruvananthapuram" render legibly inside nodes.
+const INDIA_CITY_SHORT = {
+  "Delhi":"DEL", "Gurugram":"GGN", "Noida":"NOI", "Jaipur":"JAI",
+  "Agra":"AGR", "Lucknow":"LKO", "Kanpur":"KNP", "Varanasi":"VNS",
+  "Patna":"PAT", "Chandigarh":"CHD", "Amritsar":"ATQ", "Ludhiana":"LUH",
+  "Dehradun":"DED", "Shimla":"SML", "Srinagar":"SXR", "Jammu":"JMU",
+  "Ahmedabad":"AMD", "Surat":"STV", "Vadodara":"BDQ", "Mumbai":"BOM",
+  "Pune":"PNQ", "Nagpur":"NAG", "Indore":"IDR", "Bhopal":"BHO",
+  "Raipur":"RPR", "Goa":"GOI", "Bengaluru":"BLR", "Mysuru":"MYS",
+  "Chennai":"MAA", "Coimbatore":"CJB", "Madurai":"IXM", "Hyderabad":"HYD",
+  "Vijayawada":"VGA", "Visakhapatnam":"VTZ", "Kochi":"COK",
+  "Thiruvananthapuram":"TRV", "Kolkata":"CCU", "Bhubaneswar":"BBI",
+  "Ranchi":"IXR", "Guwahati":"GAU", "Siliguri":"IXB", "Jodhpur":"JDH",
+  "Udaipur":"UDR"
+};
+
+function shortLabel(name) {
+  if (INDIA_CITY_SHORT[name]) return INDIA_CITY_SHORT[name];
+  // fallback for any custom-added city not in the curated map
+  if (name.length <= 9) return name;
+  return name.split(' ').map(w => w[0]).join('').toUpperCase().slice(0,4);
+}
+
+function updateCityChips() {
+  const wrap = document.getElementById('cityList');
+  wrap.innerHTML = graph.indexToCity.map(c => `<span class="city-chip">${c}</span>`).join('');
+}
+
+// ============================================================
+// DIJKSTRA — with step-by-step animation queue
+// ============================================================
+function runDijkstra() {
+  clearInterval(animTimer);
+  const srcName = document.getElementById('srcCity').value.trim();
+  const dstName = document.getElementById('dstCity').value.trim();
+  document.getElementById('resultCard').classList.remove('show');
+
+  if (!graph.cityToIndex.has(srcName)) {
+    updateStatus(`City "${srcName}" not found in the graph.`, true);
+    return;
+  }
+  const src = graph.cityToIndex.get(srcName);
+  const dst = dstName ? graph.cityToIndex.get(dstName) : null;
+  if (dstName && dst === undefined) {
+    updateStatus(`City "${dstName}" not found in the graph.`, true);
+    return;
+  }
+
+  const n = graph.indexToCity.length;
+  const dist = new Array(n).fill(Infinity);
+  const prev = new Array(n).fill(-1);
+  const visited = new Array(n).fill(false);
+  dist[src] = 0;
+
+  // min-heap via simple array (fine for visualization scale)
+  let pq = [{d:0, u:src}];
+
+  // Build a step log: each step = {type:'visit'|'relax', ...}
+  const steps = [];
+
+  while (pq.length) {
+    pq.sort((a,b) => a.d - b.d);
+    const {d, u} = pq.shift();
+    if (visited[u]) continue;
+    visited[u] = true;
+    steps.push({type:'visit', node:u});
+
+    if (dst !== null && u === dst) break;
+
+    for (const {to, weight, id} of graph.adj[u]) {
+      if (visited[to]) continue;
+      steps.push({type:'explore', edgeId:id, from:u, to});
+      if (dist[u] + weight < dist[to]) {
+        dist[to] = dist[u] + weight;
+        prev[to] = u;
+        pq.push({d:dist[to], u:to});
+        steps.push({type:'relax', node:to, newDist:dist[to]});
+      }
+    }
+  }
+
+  document.getElementById('runBtn').disabled = true;
+  updateStatus(`Running Dijkstra's algorithm from <span class="hl">${srcName}</span>...`);
+
+  // Animate through steps
+  const nodeStates = {};
+  const edgeStates = {};
+  const distLabels = {};
+  nodeStates[src] = 'source';
+  distLabels[src] = '0 km';
+  render(nodeStates, edgeStates, distLabels);
+
+  let i = 0;
+  animTimer = setInterval(() => {
+    if (i >= steps.length) {
+      clearInterval(animTimer);
+      finishAnimation(src, dst, dist, prev, srcName, dstName);
+      return;
+    }
+    const step = steps[i];
+    if (step.type === 'visit') {
+      if (nodeStates[step.node] !== 'source') nodeStates[step.node] = 'current';
+    } else if (step.type === 'explore') {
+      edgeStates[step.edgeId] = 'exploring';
+    } else if (step.type === 'relax') {
+      distLabels[step.node] = Math.round(dist[step.node]*10)/10 + ' km';
+    }
+    render(nodeStates, edgeStates, distLabels);
+    i++;
+  }, getAnimDelay());
+}
+
+function finishAnimation(src, dst, dist, prev, srcName, dstName) {
+  document.getElementById('runBtn').disabled = false;
+  const nodeStates = {};
+  const edgeStates = {};
+  const distLabels = {};
+  const n = graph.indexToCity.length;
+
+  for (let i = 0; i < n; i++) {
+    if (dist[i] < Infinity) {
+      distLabels[i] = Math.round(dist[i]*10)/10 + ' km';
+      nodeStates[i] = i === src ? 'source' : 'visited';
+    }
+  }
+
+  if (dst !== null) {
+    if (dist[dst] === Infinity) {
+      updateStatus(`No path exists between <span class="hl">${srcName}</span> and <span class="hl">${dstName}</span>.`, true);
+      render(nodeStates, edgeStates, distLabels);
+      return;
+    }
+    // reconstruct path
+    const path = [];
+    for (let at = dst; at !== -1; at = prev[at]) path.push(at);
+    path.reverse();
+    for (let k = 0; k < path.length; k++) {
+      nodeStates[path[k]] = 'path';
+      if (k > 0) {
+        const e = graph.edges.find(e => (e.a===path[k-1]&&e.b===path[k]) || (e.b===path[k-1]&&e.a===path[k]));
+        if (e) edgeStates[e.id] = 'finalized';
+      }
+    }
+    render(nodeStates, edgeStates, distLabels);
+
+    document.getElementById('resultCard').classList.add('show');
+    document.getElementById('resultPath').innerHTML = path.map(p => graph.indexToCity[p]).join('<span class="arrow">→</span>');
+    document.getElementById('resultDist').innerHTML = `${Math.round(dist[dst]*10)/10}<span>km total</span>`;
+    updateStatus(`Shortest path locked in: <span class="hl">${srcName} → ${dstName}</span>`);
+  } else {
+    render(nodeStates, edgeStates, distLabels);
+    updateStatus(`Computed shortest paths from <span class="hl">${srcName}</span> to all ${Object.keys(distLabels).length - 1} reachable cities.`);
+  }
+}
+
+// init
+setupPanZoom();
+render();
+
+function setSpeed(val) {
+  animSpeed = parseFloat(val);
+  document.getElementById('speedVal').textContent = animSpeed.toFixed(2).replace(/\.?0+$/, '') + '×';
+  // update slider track fill (amber left of thumb, muted right)
+  const pct = ((animSpeed - 0.5) / (2 - 0.5)) * 100;
+  document.getElementById('speedSlider').style.background =
+    `linear-gradient(to right, var(--amber) 0%, var(--amber) ${pct}%, var(--border2) ${pct}%)`;
+}
+</script>
+</body>
+</html>
